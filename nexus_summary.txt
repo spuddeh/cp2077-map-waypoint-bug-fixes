@@ -1,0 +1,1 @@
+Fixes three base-game bugs: waypoint markers that stay stuck on your HUD and minimap after the waypoint is gone, a world-map input leak that drops stray waypoints onto the map, and fast travel points and other map markers going missing after loading a save.
