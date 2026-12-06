@@ -18,11 +18,18 @@
 //              it exists and the GPS builds its route without the world map being opened. force
 //              re-flags a pin whose id the slot already holds, as after a save loads.
 //              MapWaypointBugFixes_Version() returns the version as major * 10000 + minor * 100 + patch.
+//
+//              Every change of the tracked slot goes through MappinSystem::ChangeTracking_Internal.
+//              The hook marks it, and the next frame on the main thread calls the script's
+//              MWBFTrackedSlotListener.OnTrackedSlotChanged, so waypoint markers re-check whether they are
+//              still the tracked pin. A script UntrackMappin on a pin that stays registered sends its
+//              marker controllers no update of their own.
 // Mod Version: 1.2.0
 // Credits: Spuddeh. Fixes a base-game (vanilla) bug.
 // ======================================================================================
 #include <RED4ext/RED4ext.hpp>
 #include <RED4ext/Scripting/Natives/Generated/game/NewMappinID.hpp>
+#include <RED4ext/Scripting/Utils.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -68,6 +75,11 @@ using Destroy_t = void (*)(void* aQueue);
 // Queues a mappins::TrackRequest {id, system, force}; the id travels by value.
 constexpr std::uint32_t SetMappinTracked = 0x9010191B;
 using SetMappinTracked_t = void (*)(void* aSystem, std::uint64_t aId, bool aForce);
+
+// MappinSystem::ChangeTracking_Internal(old, new, force). Its callers: TrackMappin, UntrackMappin,
+// the queued TrackRequest, TrackDelamainMappin.
+constexpr std::uint32_t ChangeTracking = 0x72E71C0D;
+using ChangeTracking_t = void (*)(void* aSystem, std::uint64_t aOld, std::uint64_t aNew, bool aForce);
 } // namespace Fn
 
 Fn::Push_t g_push = nullptr;
@@ -75,6 +87,15 @@ Fn::Pop_t g_pop = nullptr;
 Fn::Release_t g_release = nullptr;
 Fn::Destroy_t g_destroy = nullptr;
 Fn::SetMappinTracked_t g_setMappinTracked = nullptr;
+Fn::ChangeTracking_t g_changeTracking = nullptr;
+
+// Set wherever the slot changes, which may be off the main thread; read once a frame on it.
+std::atomic<bool> g_slotChanged{false};
+// A script class's static functions are not in its RTTI function lists, so the callback is an
+// instance method on an object the plugin creates once and keeps.
+RED4ext::CBaseFunction* g_onSlotChanged = nullptr;
+void* g_slotListener = nullptr;
+bool g_onSlotChangedResolved = false;
 
 // Kept requests per queue. Only MappinSystem owns a queue of this type, but keying by queue keeps
 // a second instance correct instead of crossing their requests.
@@ -147,6 +168,35 @@ void DestroyDetour(void* aQueue)
     g_destroy(aQueue);
 }
 
+void ChangeTrackingDetour(void* aSystem, std::uint64_t aOld, std::uint64_t aNew, bool aForce)
+{
+    g_changeTracking(aSystem, aOld, aNew, aForce);
+    g_slotChanged.store(true, std::memory_order_release);
+}
+
+bool NotifySlotChanged(RED4ext::CGameApplication*)
+{
+    if (!g_slotChanged.exchange(false, std::memory_order_acq_rel))
+        return false;
+
+    if (!g_onSlotChangedResolved)
+    {
+        g_onSlotChangedResolved = true;
+        if (auto* listener = RED4ext::CRTTISystem::Get()->GetClass("MWBFTrackedSlotListener"))
+        {
+            g_onSlotChanged = listener->GetFunction("OnTrackedSlotChanged");
+            if (g_onSlotChanged)
+                g_slotListener = listener->CreateInstance(true);
+        }
+        if (!g_onSlotChanged || !g_slotListener)
+            g_sdk->logger->Error(g_handle, "MWBFTrackedSlotListener.OnTrackedSlotChanged is missing; "
+                                           "an untracked waypoint keeps its marker until the HUD updates it");
+    }
+    if (g_onSlotChanged && g_slotListener)
+        RED4ext::ExecuteFunction(g_slotListener, g_onSlotChanged, nullptr);
+    return false;
+}
+
 template<typename T>
 bool Resolve(T& aOut, std::uint32_t aHash, const char* aName)
 {
@@ -174,7 +224,9 @@ bool AttachHooks()
     return Hook(Fn::Push, reinterpret_cast<void*>(&PushDetour), reinterpret_cast<void**>(&g_push), "Push") &&
            Hook(Fn::Pop, reinterpret_cast<void*>(&PopDetour), reinterpret_cast<void**>(&g_pop), "Pop") &&
            Hook(Fn::Destroy, reinterpret_cast<void*>(&DestroyDetour), reinterpret_cast<void**>(&g_destroy),
-                "~MultipleProducersSingleConsumerLockFreeQueue");
+                "~MultipleProducersSingleConsumerLockFreeQueue") &&
+           Hook(Fn::ChangeTracking, reinterpret_cast<void*>(&ChangeTrackingDetour),
+                reinterpret_cast<void**>(&g_changeTracking), "MappinSystem::ChangeTracking_Internal");
 }
 constexpr std::int32_t kVersion = 1 * 10000 + 2 * 100 + 0;
 
@@ -240,6 +292,8 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle, RED4e
         if (!AttachHooks() || !Resolve(g_setMappinTracked, Fn::SetMappinTracked, "MappinSystem::SetMappinTracked"))
             return false;
         RED4ext::CRTTISystem::Get()->AddPostRegisterCallback(&RegisterNatives);
+        static RED4ext::v1::GameState running{.OnEnter = nullptr, .OnUpdate = NotifySlotChanged, .OnExit = nullptr};
+        aSdk->gameStates->Add(aHandle, RED4ext::EGameStateType::Running, &running);
         return true;
     }
     return true;
