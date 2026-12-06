@@ -11,10 +11,18 @@
 //              Push keeps every request the queue refuses, in order, and Pop hands them to the
 //              consumer once the queue runs dry. While anything is kept, new requests are kept
 //              behind it, so the consumer sees requests in the order they were made.
-// Mod Version: 1.1.1
+//
+//              MappinSystem.TrackMappinByID(id, opt force) gives script the engine's queued
+//              SetMappinTracked, which the game binds to nothing. Its request rides the same queue
+//              as RegisterMappin, so a pin registered and tracked in the same frame is flagged once
+//              it exists and the GPS builds its route without the world map being opened. force
+//              re-flags a pin whose id the slot already holds, as after a save loads.
+//              MapWaypointBugFixes_Version() returns the version as major * 10000 + minor * 100 + patch.
+// Mod Version: 1.2.0
 // Credits: Spuddeh. Fixes a base-game (vanilla) bug.
 // ======================================================================================
 #include <RED4ext/RED4ext.hpp>
+#include <RED4ext/Scripting/Natives/Generated/game/NewMappinID.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -55,12 +63,18 @@ using Release_t = void (*)(Request* aRequest);
 // ??1?$MultipleProducersSingleConsumerLockFreeQueue@V?$SharedStorage@UIMappinRequest@mappins@game@@VAtomicSharedStorage@internal@red@@X@red@@$0BAAA@@red@@QEAA@XZ
 constexpr std::uint32_t Destroy = 0xAF3E3A1F;
 using Destroy_t = void (*)(void* aQueue);
+
+// ?SetMappinTracked@MappinSystem@mappins@game@@EEAAXVNewMappinID@3@_N@Z
+// Queues a mappins::TrackRequest {id, system, force}; the id travels by value.
+constexpr std::uint32_t SetMappinTracked = 0x9010191B;
+using SetMappinTracked_t = void (*)(void* aSystem, std::uint64_t aId, bool aForce);
 } // namespace Fn
 
 Fn::Push_t g_push = nullptr;
 Fn::Pop_t g_pop = nullptr;
 Fn::Release_t g_release = nullptr;
 Fn::Destroy_t g_destroy = nullptr;
+Fn::SetMappinTracked_t g_setMappinTracked = nullptr;
 
 // Kept requests per queue. Only MappinSystem owns a queue of this type, but keying by queue keeps
 // a second instance correct instead of crossing their requests.
@@ -162,6 +176,58 @@ bool AttachHooks()
            Hook(Fn::Destroy, reinterpret_cast<void*>(&DestroyDetour), reinterpret_cast<void**>(&g_destroy),
                 "~MultipleProducersSingleConsumerLockFreeQueue");
 }
+constexpr std::int32_t kVersion = 1 * 10000 + 2 * 100 + 0;
+
+// The script context of a MappinSystem native is the system itself: vanilla's UntrackMappin native
+// jumps straight to MappinSystem::UntrackMappin with it.
+void TrackMappinByID(RED4ext::IScriptable* aContext, RED4ext::CStackFrame* aFrame, void* aOut, std::int64_t)
+{
+    RED4ext::game::NewMappinID id{};
+    bool force = false;
+    RED4ext::GetParameter(aFrame, &id);
+    RED4ext::GetParameter(aFrame, &force);
+    aFrame->code++;
+
+    if (aContext && id.value != 0)
+        g_setMappinTracked(aContext, id.value, force);
+}
+
+void Version(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, std::int32_t* aOut, std::int64_t)
+{
+    aFrame->code++;
+    if (aOut)
+        *aOut = kVersion;
+}
+
+// Registered after every type exists, so the class is there to extend. CET reads a native's return
+// value correctly only when it is registered here rather than in the register callback.
+void RegisterNatives()
+{
+    auto* rtti = RED4ext::CRTTISystem::Get();
+
+    auto* mappinSystem = rtti->GetClass("gamemappinsMappinSystem");
+    if (!mappinSystem)
+    {
+        g_sdk->logger->Error(g_handle, "gamemappinsMappinSystem is not registered; TrackMappinByID is unavailable");
+    }
+    else
+    {
+        RED4ext::CBaseFunction::Flags flags{};
+        flags.isNative = true;
+        flags.isFinal = true;
+        auto* track = RED4ext::CClassFunction::Create(mappinSystem, "TrackMappinByID", "TrackMappinByID",
+                                                      &TrackMappinByID, flags);
+        track->AddParam("gameNewMappinID", "id");
+        track->AddParam("Bool", "force", false, true);
+        mappinSystem->RegisterFunction(track);
+    }
+
+    auto* version = RED4ext::CGlobalFunction::Create("MapWaypointBugFixes.Tracking.MapWaypointBugFixes_Version",
+                                                     "MapWaypointBugFixes_Version", &Version);
+    version->flags.isNative = true;
+    version->SetReturnType("Int32");
+    rtti->RegisterFunction(version);
+}
 } // namespace
 
 RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle, RED4ext::v1::EMainReason aReason,
@@ -171,7 +237,10 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle, RED4e
     {
         g_handle = aHandle;
         g_sdk = aSdk;
-        return AttachHooks();
+        if (!AttachHooks() || !Resolve(g_setMappinTracked, Fn::SetMappinTracked, "MappinSystem::SetMappinTracked"))
+            return false;
+        RED4ext::CRTTISystem::Get()->AddPostRegisterCallback(&RegisterNatives);
+        return true;
     }
     return true;
 }
@@ -180,11 +249,10 @@ RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::v1::PluginInfo* aInfo)
 {
     aInfo->name = L"MapWaypointBugFixes";
     aInfo->author = L"Spuddeh";
-    aInfo->version = RED4EXT_V1_SEMVER(1, 1, 1);
-    // Every game access goes through the address table by name hash, and no SDK engine type is used,
-    // so one DLL serves every build whose table names these four functions. A build that renames
-    // them fails to resolve and the plugin does not load.
-    aInfo->runtime = RED4EXT_V1_RUNTIME_VERSION_INDEPENDENT;
+    aInfo->version = RED4EXT_V1_SEMVER(1, 2, 0);
+    // Registering natives uses the SDK's RTTI types, whose layouts belong to one game build, so the DLL
+    // declares the build its pinned SDK targets and RED4ext refuses it on any other.
+    aInfo->runtime = RED4EXT_V1_RUNTIME_VERSION_LATEST;
     aInfo->sdk = RED4EXT_V1_SDK_VERSION_CURRENT;
 }
 
