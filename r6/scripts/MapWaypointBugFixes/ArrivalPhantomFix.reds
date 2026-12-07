@@ -159,3 +159,19 @@ protected func UpdateTrackedState() -> Void {
   wrappedMethod();
   this.MWBF_SyncWaypointVisibility();
 }
+
+// --- Visibility path: these set the widget visible from the mappin alone, also outside OnUpdate
+//     (a new marker's SetShouldHideWhenClamped runs it after its first update), so the slot check
+//     runs after them too. ---
+
+@wrapMethod(QuestMappinController)
+private func UpdateVisibility() -> Void {
+  wrappedMethod();
+  this.MWBF_SyncWaypointVisibility();
+}
+
+@wrapMethod(GameplayMappinController)
+private func UpdateVisibility() -> Void {
+  wrappedMethod();
+  this.MWBF_SyncWaypointVisibility();
+}
