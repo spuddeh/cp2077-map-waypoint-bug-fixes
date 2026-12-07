@@ -63,36 +63,32 @@ If your mod places custom "Set Pin" waypoints, the stuck-marker fix covers them 
 [b][size=3]Tracking a waypoint from your mod (1.2.0 and newer)[/size][/b]
 Scripts have no way to track a map pin, so a pin a mod sets draws no GPS route until the world map is opened. It is not exactly a bug fix, but it closes a gap, so I thought it would fit this mod instead of making a new one.
 
-[font=Courier New]MappinSystem.TrackMappinByID(id)[/font] makes a pin you registered the tracked waypoint. Its GPS route draws straight away, and autodrive can drive to it.
+[font=Courier New]MappinSystem.TrackMappinByID(id)[/font] makes a pin you registered the tracked waypoint. Its GPS route draws straight away.
 
-[b]As a requirement.[/b] List this mod as a requirement of yours and call it directly.
+List this mod as a requirement of yours and call it directly.
 [code]
 // Redscript
-GameInstance.GetMappinSystem(GetGameInstance()).TrackMappinByID(id);
-[/code]
+GameInstance.GetMappinSystem(GetGameInstance()).TrackMappinByID(id);[/code]
 [code]
 -- CET (Lua)
-Game.GetMappinSystem():TrackMappinByID(id)
-[/code]
+Game.GetMappinSystem():TrackMappinByID(id)[/code]
 
 [b]As an optional extra, in redscript.[/b] Guard it on the module, so your mod still compiles for players without this mod:
 [code]
 @if(ModuleExists("MapWaypointBugFixes.Tracking"))
 func MyMod_TrackPin(id: NewMappinID) -> Void {
-  GameInstance.GetMappinSystem(GetGameInstance()).TrackMappinByID(id);
+  GameInstance.GetMappinSystem(GetGameInstance()).TrackMappinByID(id);
 }
 
 @if(!ModuleExists("MapWaypointBugFixes.Tracking"))
-func MyMod_TrackPin(id: NewMappinID) -> Void {}
-[/code]
+func MyMod_TrackPin(id: NewMappinID) -> Void {}[/code]
 
 [b]As an optional extra, in CET (Lua).[/b] Check the version first. 1.2.0 reports 10200:
 [code]
 local ok, version = pcall(function() return Game.MapWaypointBugFixes_Version() end)
 if ok and version >= 10200 then
-    Game.GetMappinSystem():TrackMappinByID(id)
-end
-[/code]
+    Game.GetMappinSystem():TrackMappinByID(id)
+end[/code]
 
 [b]Good to know[/b]
 [list]
