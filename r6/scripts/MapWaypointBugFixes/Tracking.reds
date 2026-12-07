@@ -10,6 +10,11 @@
 //              tracked slot already holds, as after a save loads. Untrack and read are vanilla:
 //              UntrackMappin, GetManuallyTrackedMappinID.
 //
+//              Call it once the game is running. While a save loads, the save's own tracked
+//              waypoint is restored last and replaces any track requested during the load. A save
+//              keeps a registered pin and its tracking, so a pin tracked before saving needs no call
+//              after loading.
+//
 //              A consumer guards with @if(ModuleExists("MapWaypointBugFixes.Tracking")), which
 //              is true only from 1.2.0. MapWaypointBugFixes_Version() returns
 //              major * 10000 + minor * 100 + patch.
