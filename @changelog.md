@@ -1,6 +1,6 @@
 # Changelog — Map Waypoint Bug Fixes
 
-## [Unreleased - v1.2.0]
+## [1.2.0] - 2026-12-07
 
 - **[MapWaypointBugFixes] [plugin/src/Main.cpp] v1.2.0**:
     - [New] `MappinSystem.TrackMappinByID(id, opt force)`, a native registered on

@@ -1,4 +1,4 @@
-### [Unreleased - v1.2.0]
+### [1.2.0]
 
 - New: Mods can track a waypoint with its GPS route straight away, without the world map being opened.
 - Fix: A mod waypoint's HUD and minimap marker no longer stays after the waypoint stops being tracked.
