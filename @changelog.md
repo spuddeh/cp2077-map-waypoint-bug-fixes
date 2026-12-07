@@ -1,5 +1,33 @@
 # Changelog — Map Waypoint Bug Fixes
 
+## [Unreleased - v1.2.0]
+
+- **[MapWaypointBugFixes] [plugin/src/Main.cpp] v1.2.0**:
+    - [New] `MappinSystem.TrackMappinByID(id, opt force)`, a native registered on
+      `gamemappinsMappinSystem`, calls the engine's queued `MappinSystem::SetMappinTracked`
+      (`0x9010191B`). The request rides the mappin request queue behind `RegisterMappin`, so a pin
+      registered and tracked in the same frame is flagged once it exists and the GPS builds its route
+      with no world map opened. `MapWaypointBugFixes_Version()` returns major * 10000 + minor * 100 + patch.
+    - [New] Hook on `MappinSystem::ChangeTracking_Internal` (`0x72E71C0D`, every tracked-slot change,
+      on job threads too). It sets a flag; the plugin's Running-state update calls
+      `MWBFTrackedSlotListener.OnTrackedSlotChanged` on the main thread the next frame.
+    - [Change] Declares the 2.5 runtime (`RED4EXT_V1_RUNTIME_VERSION_LATEST`, SDK `5246e659`, builds.json
+      game `2.5`): registering natives uses the SDK's RTTI types. 2.31 stays on 1.1.1.
+- **[MapWaypointBugFixes] [r6/scripts/MapWaypointBugFixes/Tracking.reds] v1.2.0**:
+    - [New] Declarations in module `MapWaypointBugFixes.Tracking`, so a consumer guards with
+      `@if(ModuleExists("MapWaypointBugFixes.Tracking"))`. Documents that a track requested during a
+      save load is replaced by the save's own tracked waypoint.
+- **[MapWaypointBugFixes] [r6/scripts/MapWaypointBugFixes/ArrivalPhantomFix.reds] v1.2.0**:
+    - [Fix] A script `UntrackMappin` on a pin that stays registered sends its marker controllers no
+      `OnUpdate`, so the slot check never ran and the marker stayed. Waypoint controllers register with
+      the `MWBFWaypointMarkers` scriptable system, and `MWBFTrackedSlotListener` re-checks them all on
+      the plugin's signal.
+    - [Fix] A new marker's `SetShouldHideWhenClamped(false)` runs `UpdateVisibility` after its first
+      `OnUpdate` and showed an untracked waypoint again. Quest and Gameplay mappin controllers run the
+      slot check after `UpdateVisibility` too.
+- **[MapWaypointBugFixes] [dev/track-probe] (never shipped)**:
+    - [New] `MWBFTrackProbe`, the API called from redscript behind the module guard; both branches compile.
+
 ## [1.1.1] - 2026-11-02
 
 - **[MapWaypointBugFixes] [plugin/src/Main.cpp] v1.1.1**:

@@ -56,6 +56,7 @@ With this mod installed, none of these happen.
 
 ## Requirements
 
+- Game version 2.5. On game version 2.31, use version 1.1.1.
 - [RED4ext](https://www.nexusmods.com/cyberpunk2077/mods/2380)
 - [Redscript](https://www.nexusmods.com/cyberpunk2077/mods/1511)
 
@@ -81,6 +82,30 @@ is not needed.
 
 If your mod places custom "Set Pin" waypoints, the stuck-marker fix covers them too. You can
 list this as a requirement instead of handling that bug yourself.
+
+Scripts have no way to track a map pin, so a pin a mod sets draws no GPS route until the world
+map is opened. It is not exactly a bug fix, but it closes a gap, so I thought it would fit this mod instead
+of making a new one. From 1.2.0, `MappinSystem.TrackMappinByID(id)` tracks a pin from redscript or CET and
+the route draws straight away:
+
+```swift
+@if(ModuleExists("MapWaypointBugFixes.Tracking"))
+func MyMod_TrackPin(id: NewMappinID) -> Void {
+  GameInstance.GetMappinSystem(GetGameInstance()).TrackMappinByID(id);
+}
+
+@if(!ModuleExists("MapWaypointBugFixes.Tracking"))
+func MyMod_TrackPin(id: NewMappinID) -> Void {}
+```
+
+```lua
+local ok, v = pcall(function() return Game.MapWaypointBugFixes_Version() end)
+if ok and v >= 10200 then Game.GetMappinSystem():TrackMappinByID(id) end
+```
+
+Call it once the game is running. While a save loads, the save's own tracked waypoint is
+restored last and replaces any track made during the load. A save already keeps your pin and
+its tracking.
 
 ## Credits
 

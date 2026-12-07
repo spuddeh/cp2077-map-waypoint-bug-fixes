@@ -5,6 +5,11 @@ tracked locations. Redscript plus one RED4ext plugin; requires RED4ext.
 
 ## Implemented
 
+- **Script tracking API** (1.2.0, game 2.5 only): `MappinSystem.TrackMappinByID(id, opt force)` tracks a
+  pin from script, queued behind its register, so the GPS route draws without the world map.
+  `MapWaypointBugFixes_Version()` for detection; declarations in module `MapWaypointBugFixes.Tracking`.
+  *(Verified in Testing: CET and redscript callers, a 2.3 km pin, save and reload, world map open,
+  autodrive to the pin. A track requested during a save load is replaced by the save's own.)*
 - **Mappin request overflow fix** (RED4ext plugin, 1.1.0; one DLL for game 2.31 and 2.5 from 1.1.1): the 4,096-slot mappin request queue
   fills while a save loads and refused requests are dropped unchecked, so fast-travel and metro pins
   (and, under heavier load, every load-time pin type) never appear. The plugin keeps every refused
@@ -22,7 +27,9 @@ tracked locations. Redscript plus one RED4ext plugin; requires RED4ext.
   its HUD/minimap marker controller is not torn down and the widget strands until Inventory/Stats or
   an autosave rebuilds the HUD. Marker controllers watch the manually-tracked slot in
   `UpdateTrackedState` and `SetRootVisible` their widget off the instant their pin is no longer the
-  slot. CTD-safe (variant/id cached in the icon path, never dereferenced in the tracked hook). Covers
+  slot. CTD-safe (variant/id cached in the icon path, never dereferenced in the tracked hook). From 1.2.0 the
+  check also runs on every tracked-slot change (plugin signal) and after `UpdateVisibility`, so a
+  pin untracked by script but still registered, or newly registered and untracked, hides too. Covers
   every variant-21 custom-position pin — the player's own and mod Set Pins alike.
   *(Verified in-game on Testing: untrack, switch, foot arrival, autodrive arrival, SLM pin.)*
 

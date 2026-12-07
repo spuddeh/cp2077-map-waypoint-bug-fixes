@@ -1,3 +1,9 @@
+### [Unreleased - v1.2.0]
+
+- New: Mods can track a waypoint with its GPS route straight away, without the world map being opened.
+- Fix: A mod waypoint's HUD and minimap marker no longer stays after the waypoint stops being tracked.
+- Note: Now requires game version 2.5. On game version 2.31, keep version 1.1.1.
+
 ### [1.1.1]
 
 - Fix: Now loads on game versions 2.5 and 2.31.
