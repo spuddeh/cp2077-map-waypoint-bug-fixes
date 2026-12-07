@@ -65,7 +65,17 @@ Scripts have no way to track a map pin, so a pin a mod sets draws no GPS route u
 
 [font=Courier New]MappinSystem.TrackMappinByID(id)[/font] makes a pin you registered the tracked waypoint. Its GPS route draws straight away, and autodrive can drive to it.
 
-[b]Redscript.[/b] Guard it on the module, so your mod still compiles for players without this mod:
+[b]As a requirement.[/b] List this mod as a requirement of yours and call it directly.
+[code]
+// Redscript
+GameInstance.GetMappinSystem(GetGameInstance()).TrackMappinByID(id);
+[/code]
+[code]
+-- CET (Lua)
+Game.GetMappinSystem():TrackMappinByID(id)
+[/code]
+
+[b]As an optional extra, in redscript.[/b] Guard it on the module, so your mod still compiles for players without this mod:
 [code]
 @if(ModuleExists("MapWaypointBugFixes.Tracking"))
 func MyMod_TrackPin(id: NewMappinID) -> Void {
@@ -76,7 +86,7 @@ func MyMod_TrackPin(id: NewMappinID) -> Void {
 func MyMod_TrackPin(id: NewMappinID) -> Void {}
 [/code]
 
-[b]CET (Lua).[/b] Check the version first. 1.2.0 reports 10200:
+[b]As an optional extra, in CET (Lua).[/b] Check the version first. 1.2.0 reports 10200:
 [code]
 local ok, version = pcall(function() return Game.MapWaypointBugFixes_Version() end)
 if ok and version >= 10200 then

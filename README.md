@@ -92,7 +92,18 @@ mod instead of making a new one.
 `MappinSystem.TrackMappinByID(id)` makes a pin you registered the tracked waypoint. Its GPS
 route draws straight away, and autodrive can drive to it.
 
-**Redscript.** Guard it on the module, so your mod still compiles for players without this mod:
+**As a requirement.** List this mod as a requirement of yours and call it directly:
+
+```swift
+GameInstance.GetMappinSystem(GetGameInstance()).TrackMappinByID(id);
+```
+
+```lua
+Game.GetMappinSystem():TrackMappinByID(id)
+```
+
+**As an optional extra, in redscript.** Guard it on the module, so your mod still compiles for
+players without this mod:
 
 ```swift
 @if(ModuleExists("MapWaypointBugFixes.Tracking"))
@@ -104,7 +115,7 @@ func MyMod_TrackPin(id: NewMappinID) -> Void {
 func MyMod_TrackPin(id: NewMappinID) -> Void {}
 ```
 
-**CET (Lua).** Check the version first. 1.2.0 reports 10200:
+**As an optional extra, in CET (Lua).** Check the version first. 1.2.0 reports 10200:
 
 ```lua
 local ok, version = pcall(function() return Game.MapWaypointBugFixes_Version() end)
