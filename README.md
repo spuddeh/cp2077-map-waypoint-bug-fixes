@@ -83,10 +83,16 @@ is not needed.
 If your mod places custom "Set Pin" waypoints, the stuck-marker fix covers them too. You can
 list this as a requirement instead of handling that bug yourself.
 
+### Tracking a waypoint from your mod (1.2.0 and newer)
+
 Scripts have no way to track a map pin, so a pin a mod sets draws no GPS route until the world
-map is opened. It is not exactly a bug fix, but it closes a gap, so I thought it would fit this mod instead
-of making a new one. From 1.2.0, `MappinSystem.TrackMappinByID(id)` tracks a pin from redscript or CET and
-the route draws straight away:
+map is opened. It is not exactly a bug fix, but it closes a gap, so I thought it would fit this
+mod instead of making a new one.
+
+`MappinSystem.TrackMappinByID(id)` makes a pin you registered the tracked waypoint. Its GPS
+route draws straight away, and autodrive can drive to it.
+
+**Redscript.** Guard it on the module, so your mod still compiles for players without this mod:
 
 ```swift
 @if(ModuleExists("MapWaypointBugFixes.Tracking"))
@@ -98,14 +104,24 @@ func MyMod_TrackPin(id: NewMappinID) -> Void {
 func MyMod_TrackPin(id: NewMappinID) -> Void {}
 ```
 
+**CET (Lua).** Check the version first. 1.2.0 reports 10200:
+
 ```lua
-local ok, v = pcall(function() return Game.MapWaypointBugFixes_Version() end)
-if ok and v >= 10200 then Game.GetMappinSystem():TrackMappinByID(id) end
+local ok, version = pcall(function() return Game.MapWaypointBugFixes_Version() end)
+if ok and version >= 10200 then
+    Game.GetMappinSystem():TrackMappinByID(id)
+end
 ```
 
-Call it once the game is running. While a save loads, the save's own tracked waypoint is
-restored last and replaces any track made during the load. A save already keeps your pin and
-its tracking.
+**Good to know**
+
+- Register the pin with `RegisterMappin` first. You can track it in the same call.
+- Call it once the game is running. While a save loads, the save's own tracked waypoint is
+  restored last and replaces any track made during the load.
+- A save keeps your pin and its tracking, so a pin tracked before saving needs no call after
+  loading. The pin's caption is not saved, so keep the pin's id if you need to remove it later.
+- To stop tracking, use the game's own `UntrackMappin()`. It clears whatever is tracked, so
+  check `GetManuallyTrackedMappinID()` is your pin first.
 
 ## Credits
 

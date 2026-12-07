@@ -60,7 +60,37 @@ With this mod installed, none of these happen.
 [color=#ffff00][size=5][b]FOR MOD AUTHORS[/b][/size][/color]
 If your mod places custom "Set Pin" waypoints, the stuck-marker fix covers them too. You can list this as a requirement instead of handling that bug yourself.
 
-Scripts have no way to track a map pin, so a pin a mod sets draws no GPS route until the world map is opened. It is not exactly a bug fix, but it closes a gap, so I thought it would fit this mod instead of making a new one. From 1.2.0, [font=Courier New]MappinSystem.TrackMappinByID(id)[/font] tracks a pin from redscript or CET and the route draws straight away. Guard it with [font=Courier New]@if(ModuleExists("MapWaypointBugFixes.Tracking"))[/font] in redscript, or check [font=Courier New]MapWaypointBugFixes_Version()[/font] is 10200 or more in CET. Call it once the game is running: while a save loads, the save's own tracked waypoint is restored last and replaces any track made during the load. Examples are in the README on GitHub.
+[b][size=3]Tracking a waypoint from your mod (1.2.0 and newer)[/size][/b]
+Scripts have no way to track a map pin, so a pin a mod sets draws no GPS route until the world map is opened. It is not exactly a bug fix, but it closes a gap, so I thought it would fit this mod instead of making a new one.
+
+[font=Courier New]MappinSystem.TrackMappinByID(id)[/font] makes a pin you registered the tracked waypoint. Its GPS route draws straight away, and autodrive can drive to it.
+
+[b]Redscript.[/b] Guard it on the module, so your mod still compiles for players without this mod:
+[code]
+@if(ModuleExists("MapWaypointBugFixes.Tracking"))
+func MyMod_TrackPin(id: NewMappinID) -> Void {
+  GameInstance.GetMappinSystem(GetGameInstance()).TrackMappinByID(id);
+}
+
+@if(!ModuleExists("MapWaypointBugFixes.Tracking"))
+func MyMod_TrackPin(id: NewMappinID) -> Void {}
+[/code]
+
+[b]CET (Lua).[/b] Check the version first. 1.2.0 reports 10200:
+[code]
+local ok, version = pcall(function() return Game.MapWaypointBugFixes_Version() end)
+if ok and version >= 10200 then
+    Game.GetMappinSystem():TrackMappinByID(id)
+end
+[/code]
+
+[b]Good to know[/b]
+[list]
+[*]Register the pin with [font=Courier New]RegisterMappin[/font] first. You can track it in the same call.[/*]
+[*]Call it once the game is running. While a save loads, the save's own tracked waypoint is restored last and replaces any track made during the load.[/*]
+[*]A save keeps your pin and its tracking, so a pin tracked before saving needs no call after loading. The pin's caption is not saved, so keep the pin's id if you need to remove it later.[/*]
+[*]To stop tracking, use the game's own [font=Courier New]UntrackMappin()[/font]. It clears whatever is tracked, so check [font=Courier New]GetManuallyTrackedMappinID()[/font] is your pin first.[/*]
+[/list]
 [line]
 [color=#ffff00][size=5][b]CREDITS[/b][/size][/color]
 Thanks to [url=https://www.nexusmods.com/profile/robber804?gameId=3333]robber804[/url] for bringing the missing fast travel points to my attention, and for all the information and background they provided about the issue.
