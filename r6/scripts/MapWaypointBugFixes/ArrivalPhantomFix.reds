@@ -27,13 +27,13 @@
 //
 //              A script UntrackMappin on a pin that stays registered sends its marker controllers no
 //              update, so the tracked hook alone misses it. Waypoint controllers also register with
-//              MWBFWaypointMarkers; the RED4ext plugin calls MWBFTrackedSlotListener the frame after
-//              any change of the tracked slot, and each re-checks its widget from the same cached id.
+//              the RED4ext plugin, which calls MWBF_SyncWaypointVisibility on each of them the frame
+//              after any change of the tracked slot.
 //
 //              Scope: CustomPositionVariant (21) only - the player's own waypoint and mod Set Pins.
 //              Quest, POI and other variants are left alone. Visibility is driven from the slot both
 //              ways, so a pin that is re-tracked comes back.
-// Mod Version: 1.2.0
+// Mod Version: 1.2.1
 // Credits: Spuddeh. Fixes a base-game (vanilla) bug.
 // ======================================================================================
 
@@ -49,37 +49,9 @@ let mwbf_id: NewMappinID;
 @addField(BaseMappinBaseController)
 let mwbf_registered: Bool;
 
-// Every controller that has shown a custom-position waypoint. Controllers are pooled, so the list
-// stays small; entries whose controller is gone are dropped on each pass.
-public class MWBFWaypointMarkers extends ScriptableSystem {
-  private let m_controllers: array<wref<BaseMappinBaseController>>;
-
-  public final func Add(controller: wref<BaseMappinBaseController>) -> Void {
-    ArrayPush(this.m_controllers, controller);
-  }
-
-  public final func SyncAll() -> Void {
-    let live: array<wref<BaseMappinBaseController>>;
-    for controller in this.m_controllers {
-      if IsDefined(controller) {
-        controller.MWBF_SyncWaypointVisibility();
-        ArrayPush(live, controller);
-      }
-    }
-    this.m_controllers = live;
-  }
-}
-
-// The RED4ext plugin keeps one of these and calls it on the main thread, the frame after the
-// tracked slot changes.
-public class MWBFTrackedSlotListener {
-  public final func OnTrackedSlotChanged() -> Void {
-    let markers = GameInstance.GetScriptableSystemsContainer(GetGameInstance()).Get(n"MWBFWaypointMarkers") as MWBFWaypointMarkers;
-    if IsDefined(markers) {
-      markers.SyncAll();
-    }
-  }
-}
+// Adds a controller to the RED4ext plugin's locked list. Controllers update on several job threads, and
+// script has no lock, so the list must never live in script.
+public native func MWBF_AddWaypointMarker(marker: ref<IScriptable>) -> Void
 
 // Resolve whether this controller's mappin is a custom-position waypoint, and cache its id. Safe
 // ONLY from the icon path - the mappin is guaranteed bound there. Never call from the tracked hook.
@@ -90,11 +62,8 @@ protected final func MWBF_RefreshWaypointFlag() -> Void {
     this.mwbf_isWaypoint = Equals(mappin.GetVariant(), gamedataMappinVariant.CustomPositionVariant);
     this.mwbf_id = mappin.GetNewMappinID();
     if this.mwbf_isWaypoint && !this.mwbf_registered {
-      let markers = GameInstance.GetScriptableSystemsContainer(GetGameInstance()).Get(n"MWBFWaypointMarkers") as MWBFWaypointMarkers;
-      if IsDefined(markers) {
-        markers.Add(this);
-        this.mwbf_registered = true;
-      }
+      MWBF_AddWaypointMarker(this);
+      this.mwbf_registered = true;
     }
   }
 }

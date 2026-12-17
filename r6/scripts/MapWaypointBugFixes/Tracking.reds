@@ -18,7 +18,7 @@
 //              A consumer guards with @if(ModuleExists("MapWaypointBugFixes.Tracking")), which
 //              is true only from 1.2.0. MapWaypointBugFixes_Version() returns
 //              major * 10000 + minor * 100 + patch.
-// Mod Version: 1.2.0
+// Mod Version: 1.2.1
 // ======================================================================================
 module MapWaypointBugFixes.Tracking
 
