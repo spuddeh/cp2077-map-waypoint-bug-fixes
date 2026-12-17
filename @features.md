@@ -9,13 +9,15 @@ tracked locations. Redscript plus one RED4ext plugin; requires RED4ext.
   pin from script, queued behind its register, so the GPS route draws without the world map.
   `MapWaypointBugFixes_Version()` for detection; declarations in module `MapWaypointBugFixes.Tracking`.
   *(Verified in Testing: CET and redscript callers, a 2.3 km pin, save and reload, world map open,
-  autodrive to the pin. A track requested during a save load is replaced by the save's own.)*
+  autodrive to the pin. A track requested during a save load is replaced by the save's own. 1.2.1 on 2.5 and
+  2.51: track, switch, script untrack, re-track, and 900 waypoints tracked one a frame with no crash.)*
 - **Mappin request overflow fix** (RED4ext plugin, 1.1.0; one DLL for game 2.5 and 2.51 from 1.2.1): the 4,096-slot mappin request queue
   fills while a save loads and refused requests are dropped unchecked, so fast-travel and metro pins
   (and, under heavier load, every load-time pin type) never appear. The plugin keeps every refused
   request and hands them to the consumer, in order, once the queue drains.
   *(Verified in Testing with 300- and 4,096-dummy overflows, and on the Gameplay save; on 2.5 a
-  4,096-dummy overflow recovered 832 requests and lost nothing.)*
+  4,096-dummy overflow recovered 832 requests and lost nothing. On 2.51 the same overflow loses 158 of 158
+  fast-travel pins with the mod off and none with 1.2.1.)*
 
 - **Input leak fix** — unregister the world map's four global input callbacks on
   `OnUninitialize`, closing the base-game leak that leaves `WorldMapMenuGameController`
