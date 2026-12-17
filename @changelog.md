@@ -1,6 +1,6 @@
 # Changelog — Map Waypoint Bug Fixes
 
-## [1.2.1] - Unreleased
+## [1.2.1] - 2026-12-18
 
 - **[MapWaypointBugFixes] [plugin/src/Main.cpp] v1.2.1**:
     - [Fix] Waypoint marker controllers are kept in the plugin behind a mutex (global native
