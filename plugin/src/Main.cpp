@@ -28,8 +28,8 @@
 //              MWBF_SyncWaypointVisibility on every waypoint marker, which re-checks whether it is
 //              still the tracked pin. A script UntrackMappin on a pin that stays registered sends its
 //              marker controllers no update of their own. On 2.5 the change comes from a hook on
-//              MappinSystem::ChangeTracking_Internal; on 2.51 that is inlined, so the slot is read
-//              once a frame. Marker controllers update on several job threads, so the list of them is
+//              MappinSystem::ChangeTracking_Internal; on 2.51 that is inlined, so the hooks are on
+//              OnMappinTracked and OnMappinUntracked, which it calls after writing the slot. Marker controllers update on several job threads, so the list of them is
 //              kept here behind a lock, which script does not have.
 // Mod Version: 1.2.1
 // Credits: Spuddeh. Fixes a base-game (vanilla) bug.
@@ -96,6 +96,11 @@ using SetMappinTracked_t = void (*)(void* aSystem, std::uint64_t aId, bool aForc
 constexpr std::uint32_t ChangeTracking = 0x72E71C0D;
 using ChangeTracking_t = void (*)(void* aSystem, std::uint64_t aOld, std::uint64_t aNew, bool aForce);
 
+// MappinSystem::OnMappinTracked(id) and OnMappinUntracked(id). 2.51 only.
+constexpr std::uint32_t OnTracked = 1089345531;
+constexpr std::uint32_t OnUntracked = 2069174494;
+using OnTracking_t = void (*)(void* aSystem, std::uint64_t aId);
+
 // ??$Invoke@VPoolGMPL_MappinDynamic@game@@@AllocateStaticPool@internal@memory@red@@SAPEAXIII@Z
 // 2.51 only. The compiler passes the size alone.
 constexpr std::uint32_t AllocateDynamic = 393355617;
@@ -117,12 +122,13 @@ Fn::Release_t g_release = nullptr;
 Fn::Destroy_t g_destroy = nullptr;
 Fn::SetMappinTracked_t g_setMappinTracked = nullptr;
 Fn::ChangeTracking_t g_changeTracking = nullptr;
+Fn::OnTracking_t g_onTracked = nullptr;
+Fn::OnTracking_t g_onUntracked = nullptr;
 Fn::AllocateDynamic_t g_allocateDynamic = nullptr;
 Fn::Construct_t g_construct = nullptr;
 Fn::InternalRelease_t g_internalRelease = nullptr;
 
-// MappinSystem on 2.51: the tracked mappin's id, and the request queue with its count of queued requests.
-constexpr std::size_t kTrackedSlot = 0x1B8;
+// MappinSystem on 2.51: the request queue, and in it the count of queued requests.
 constexpr std::size_t kQueue = 0x2C0;
 constexpr std::size_t kQueueCount = 0x18080;
 // Emptying starts below the 4,096 slots because other threads can push between the check and the push.
@@ -130,7 +136,6 @@ constexpr std::int32_t kNearlyFull = 3072;
 
 bool g_is250 = false;
 std::atomic<std::uint8_t*> g_system{nullptr};  // 2.51 only
-std::uint64_t g_lastSlot = 0;
 
 // Set wherever the slot changes, which may be off the main thread; read once a frame on it.
 std::atomic<bool> g_slotChanged{false};
@@ -303,27 +308,22 @@ void ChangeTrackingDetour(void* aSystem, std::uint64_t aOld, std::uint64_t aNew,
     g_slotChanged.store(true, std::memory_order_release);
 }
 
-// The slot is read under the lock DestroyDetour takes, so the system cannot be freed during the read.
-bool SlotChanged()
+void OnTrackedDetour(void* aSystem, std::uint64_t aId)
 {
-    if (g_is250)
-        return g_slotChanged.exchange(false, std::memory_order_acq_rel);
+    g_onTracked(aSystem, aId);
+    g_slotChanged.store(true, std::memory_order_release);
+}
 
-    std::uint64_t slot = 0;
-    {
-        std::lock_guard guard(g_lock);
-        if (const std::uint8_t* const system = g_system.load(std::memory_order_acquire))
-            slot = *reinterpret_cast<const volatile std::uint64_t*>(system + kTrackedSlot);
-    }
-    const bool changed = slot != g_lastSlot;
-    g_lastSlot = slot;
-    return changed;
+void OnUntrackedDetour(void* aSystem, std::uint64_t aId)
+{
+    g_onUntracked(aSystem, aId);
+    g_slotChanged.store(true, std::memory_order_release);
 }
 
 // Script runs outside the lock: a marker it touches may register another one.
 bool SyncMarkers(RED4ext::CGameApplication*)
 {
-    if (!SlotChanged())
+    if (!g_slotChanged.exchange(false, std::memory_order_acq_rel))
         return false;
 
     std::vector<RED4ext::Handle<RED4ext::IScriptable>> live;
@@ -384,6 +384,10 @@ bool AttachHooks()
     return Resolve(g_internalRelease, Fn::InternalRelease, "AtomicSharedStorage::InternalRelease") &&
            Hook(Fn::Pop, reinterpret_cast<void*>(&PopDetour251), reinterpret_cast<void**>(&g_pop), "Pop") &&
            destroy() &&
+           Hook(Fn::OnTracked, reinterpret_cast<void*>(&OnTrackedDetour), reinterpret_cast<void**>(&g_onTracked),
+                "MappinSystem::OnMappinTracked") &&
+           Hook(Fn::OnUntracked, reinterpret_cast<void*>(&OnUntrackedDetour),
+                reinterpret_cast<void**>(&g_onUntracked), "MappinSystem::OnMappinUntracked") &&
            Hook(Fn::AllocateDynamic, reinterpret_cast<void*>(&AllocateDynamicDetour),
                 reinterpret_cast<void**>(&g_allocateDynamic), "AllocateStaticPool<PoolGMPL_MappinDynamic>") &&
            Hook(Fn::Construct, reinterpret_cast<void*>(&ConstructDetour), reinterpret_cast<void**>(&g_construct),

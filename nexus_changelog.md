@@ -1,3 +1,8 @@
+### [1.2.1]
+
+- New: Works on game 2.51 as well as 2.5, from one download.
+- Fix: A crash that could happen when a waypoint was placed.
+
 ### [1.2.0]
 
 - New: Mods can track a waypoint with its GPS route straight away, without the world map being opened.

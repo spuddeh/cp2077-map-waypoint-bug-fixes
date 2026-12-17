@@ -1,5 +1,23 @@
 # Changelog — Map Waypoint Bug Fixes
 
+## [1.2.1] - Unreleased
+
+- **[MapWaypointBugFixes] [plugin/src/Main.cpp] v1.2.1**:
+    - [Fix] Waypoint marker controllers are kept in the plugin behind a mutex (global native
+      `MWBF_AddWaypointMarker`). Controllers update on several job threads, and the script array that held
+      them had no lock: access violation in `MWBFWaypointMarkers.Add`. After a tracked-slot change the
+      plugin calls `MWBF_SyncWaypointVisibility` on each live controller, on the main thread.
+    - [New] Game 2.51, from the same DLL: `Query` declares 2.5 on 2.5 and 2.51 on anything else. 2.51
+      inlines `Push`, `~SharedStorage<IMappinRequest>` and `ChangeTracking_Internal`. The queue is
+      emptied into the kept list at 3,072 requests from a hook on
+      `AllocateStaticPool::Invoke<PoolGMPL_MappinDynamic>` (393355617), which all 28 pushers call first,
+      and `Pop` serves the kept list first. Slot changes come from `OnMappinTracked` (1089345531) and
+      `OnMappinUntracked` (2069174494). 2.5 keeps its own hooks.
+    - [Change] RED4ext.SDK `a8387fdd`, builds.json game `2.5-2.51`.
+- **[MapWaypointBugFixes] [r6/scripts/MapWaypointBugFixes/ArrivalPhantomFix.reds] v1.2.1**:
+    - [Refactor] `MWBFWaypointMarkers` and `MWBFTrackedSlotListener` removed; a controller registers with
+      `MWBF_AddWaypointMarker`.
+
 ## [1.2.0] - 2026-12-07
 
 - **[MapWaypointBugFixes] [plugin/src/Main.cpp] v1.2.0**:

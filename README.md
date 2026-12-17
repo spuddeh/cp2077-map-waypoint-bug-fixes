@@ -56,7 +56,7 @@ With this mod installed, none of these happen.
 
 ## Requirements
 
-- Game version 2.5. On game version 2.31, use version 1.1.1.
+- Game version 2.5 or 2.51. On game version 2.31, use version 1.1.1.
 - [RED4ext](https://www.nexusmods.com/cyberpunk2077/mods/2380)
 - [Redscript](https://www.nexusmods.com/cyberpunk2077/mods/1511)
 
